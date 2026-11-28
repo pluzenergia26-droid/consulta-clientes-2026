@@ -5,18 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Consulta por Cliente y Sector — Ene a Nov 2026</title>
   <link rel="stylesheet" href="estilos.css" />
-  <script defer src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
 </head>
 <body>
   <div class="container">
     <div class="header">
       <div>
         <h1>Consulta de Clientes y Sectores — Ene a Nov 2026</h1>
-        <p id="dbSourceInfo">Base integrada desde Consolidado_Sectores_Clientes_Ene_Nov_2026.xlsx · 12,487 suministros · 19 sectores · 137,357 registros</p>
+        <p id="dbSourceInfo">Cargando base de datos desde datos.csv...</p>
       </div>
       <div class="excel-upload-box">
-        <label for="fileExcel">Cargar / Actualizar Excel (.xlsx):</label>
-        <input type="file" id="fileExcel" accept=".xlsx,.xls" />
+        <label for="fileCSV">Cargar / Actualizar CSV (.csv):</label>
+        <input type="file" id="fileCSV" accept=".csv,.txt" />
       </div>
     </div>
 
@@ -61,7 +60,6 @@
       </select>
       <button type="button" class="btn btn-clear" id="btnLimpiar">Limpiar</button>
       <button type="button" class="btn btn-export-csv" id="btnExportCSV" disabled>Exportar CSV</button>
-      <button type="button" class="btn btn-export-xlsx" id="btnExportXLSX" disabled>Exportar Excel (.xlsx)</button>
     </div>
 
     <div class="ficha-grid">
@@ -112,7 +110,6 @@
     </div>
   </div>
 
-  <script src="datos_consolidado.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

@@ -1,122 +1,195 @@
-let ACTIVE_DB = window.INITIAL_DB || { cols: [], rows: [] };
+let ACTIVE_DB = { cols: [], rows: [] };
 let idx = {};
 let resultadosFiltrados = [];
+
+const ALIAS = {
+  sector: ["Sector", "sector"],
+  periodo: ["Periodo", "Período", "periodo"],
+  mes: ["Mes", "mes"],
+  cliente: ["Cliente", "Codigo_Cliente", "Código_Cliente", "Suministro"],
+  nombre: ["Nombre_Cliente", "Nombre del Cliente", "Nombre Cliente", "Razon_Social", "Razón Social"],
+  estado: ["Estado_Reparto", "Estado Reparto", "Estado"],
+  emision: ["Fecha_Emision_Factura", "Fecha_Emisión_Factura", "Emisión Factura", "Emision Factura"],
+  inicio: ["Fecha_Reparto_Inicio_Informado", "Inicio Reparto", "Fecha_Inicio_Reparto"],
+  termino: ["Fecha_Termino_Sector_Repartido", "Término Reparto", "Termino Reparto", "Fecha_Termino_Reparto"],
+  vencimiento: ["Fecha_Vencimiento_Factura", "Vencimiento", "Fecha_Vencimiento"],
+  diasPago: ["Dias_Pago_Tras_Recepcion_vs_Vencimiento", "Días Pago vs Venc.", "Dias Pago vs Venc."],
+  diasLsf: ["Dias_Reales_Reparto_LSF", "Días LSF", "Dias LSF"]
+};
+
+function normalizarNombre(str) {
+  return String(str || "")
+    .replace(/^\uFEFF/, "")
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+}
+
+function getColIndex(campoCanonico) {
+  if (idx[campoCanonico] !== undefined) return idx[campoCanonico];
+  const candidatos = ALIAS[campoCanonico] || [campoCanonico];
+  for (const cand of candidatos) {
+    const pos = ACTIVE_DB.cols.findIndex(c => normalizarNombre(c) === normalizarNombre(cand));
+    if (pos !== -1) {
+      idx[campoCanonico] = pos;
+      return pos;
+    }
+  }
+  return -1;
+}
+
+function getVal(row, campoCanonico) {
+  const pos = getColIndex(campoCanonico);
+  return pos >= 0 ? (row[pos] ?? "") : "";
+}
 
 function rebuildIndex() {
   idx = {};
   ACTIVE_DB.cols.forEach((c, i) => {
     idx[c] = i;
   });
+  Object.keys(ALIAS).forEach(k => getColIndex(k));
 }
-
-rebuildIndex();
 
 function fmtDate(val) {
   if (!val || val === "NaT") return "-";
-  const parts = String(val).slice(0, 10).split("-");
-  if (parts.length !== 3) return val;
+  const str = String(val).trim();
+  if (/^\d{2}\/\d{2}\/\d{4}$/.test(str)) return str;
+  const parts = str.slice(0, 10).split("-");
+  if (parts.length !== 3) return str;
   return `${parts[2]}/${parts[1]}/${parts[0]}`;
 }
 
 function fmtDias(val) {
   if (val === "" || val === null || val === undefined) return "-";
-  const num = Number(val);
+  const num = Number(String(val).replace(",", "."));
   if (Number.isNaN(num)) return val;
   const cls = num <= 5 ? "badge-warn" : "badge-ok";
   return `<span class="${cls}">${num} días</span>`;
 }
 
-function normalizarFechaExcel(val) {
-  if (val === null || val === undefined || val === "") return "";
-  if (typeof val === "number") {
-    const d = XLSX.SSF.parse_date_code(val);
-    if (d) {
-      const mm = String(d.m).padStart(2, "0");
-      const dd = String(d.d).padStart(2, "0");
-      return `${d.y}-${mm}-${dd}`;
-    }
-  }
-  return String(val).slice(0, 10);
+function detectarSeparador(linea) {
+  const puntoYComa = (linea.match(/;/g) || []).length;
+  const comas = (linea.match(/,/g) || []).length;
+  return puntoYComa > comas ? ";" : ",";
 }
 
-// Permite recargar o actualizar los datos directamente desde el archivo .xlsx
-document.getElementById("fileExcel").addEventListener("change", function (e) {
-  const file = e.target.files[0];
+function parseCSVLine(line, sep) {
+  const result = [];
+  let cur = "";
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        cur += '"';
+        i++;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === sep && !inQuotes) {
+      result.push(cur.trim());
+      cur = "";
+    } else {
+      cur += ch;
+    }
+  }
+  result.push(cur.trim());
+  return result;
+}
+
+function cargarDesdeTextoCSV(texto, nombreFuente) {
+  const info = document.getElementById("dbSourceInfo");
+  const cleanText = String(texto || "").replace(/^\uFEFF/, "");
+  const lineas = cleanText.split(/\r?\n/).filter(l => l.trim() !== "");
+
+  if (lineas.length < 2) {
+    ACTIVE_DB = { cols: [], rows: [] };
+    resultadosFiltrados = [];
+    info.textContent = `El archivo ${nombreFuente} está vacío o no tiene registros.`;
+    buscar();
+    return;
+  }
+
+  const sep = detectarSeparador(lineas[0]);
+  const cols = parseCSVLine(lineas[0], sep);
+
+  const rows = [];
+  for (let i = 1; i < lineas.length; i++) {
+    const row = parseCSVLine(lineas[i], sep);
+    if (row.every(c => c === "")) continue;
+    while (row.length < cols.length) row.push("");
+    rows.push(row);
+  }
+
+  ACTIVE_DB = { cols, rows };
+  rebuildIndex();
+
+  const iCliente = getColIndex("cliente");
+  const iSector = getColIndex("sector");
+
+  if (iCliente >= 0) {
+    rows.forEach(r => {
+      if (r[iCliente] !== "") {
+        r[iCliente] = String(r[iCliente]).trim().padStart(7, "0");
+      }
+    });
+  }
+  if (iSector >= 0) {
+    rows.forEach(r => {
+      if (r[iSector] !== "") {
+        r[iSector] = String(r[iSector]).trim();
+      }
+    });
+  }
+
+  const uniqueClients = iCliente >= 0 ? new Set(rows.map(r => r[iCliente]).filter(Boolean)).size : 0;
+  const uniqueSectors = iSector >= 0 ? new Set(rows.map(r => r[iSector]).filter(Boolean)).size : 0;
+
+  info.textContent = `Base activa: ${nombreFuente} · ${uniqueClients.toLocaleString("es-PE")} suministros · ${uniqueSectors} sectores · ${rows.length.toLocaleString("es-PE")} registros`;
+  buscar();
+}
+
+async function cargarCSVServidor() {
+  const info = document.getElementById("dbSourceInfo");
+  try {
+    const resp = await fetch("datos.csv?v=" + Date.now(), { cache: "no-store" });
+    if (!resp.ok) {
+      throw new Error(`HTTP ${resp.status}`);
+    }
+    const texto = await resp.text();
+    cargarDesdeTextoCSV(texto, "datos.csv");
+  } catch (err) {
+    info.textContent = "No se pudo cargar datos.csv automáticamente. Puedes cargarlo manualmente con el botón superior.";
+    console.warn("Error cargando datos.csv:", err);
+  }
+}
+
+document.getElementById("fileCSV").addEventListener("change", function (e) {
+  const file = e.target.files?.[0];
   if (!file) return;
   const info = document.getElementById("dbSourceInfo");
-  info.textContent = "Leyendo archivo Excel...";
+  info.textContent = `Leyendo ${file.name}...`;
 
   const reader = new FileReader();
   reader.onload = function (evt) {
     try {
-      const data = new Uint8Array(evt.target.result);
-      const wb = XLSX.read(data, { type: "array" });
-      const sheetName = wb.SheetNames.includes("Consolidado_PowerApps")
-        ? "Consolidado_PowerApps"
-        : wb.SheetNames[0];
-      const sheet = wb.Sheets[sheetName];
-      const jsonRows = XLSX.utils.sheet_to_json(sheet, { defval: "" });
-
-      if (!jsonRows.length) {
-        info.textContent = "El archivo Excel está vacío.";
-        return;
-      }
-
-      const expectedCols = [
-        "Sector",
-        "Periodo",
-        "Mes",
-        "Cliente",
-        "Fecha_Reparto_Inicio_Informado",
-        "Fecha_Termino_Sector_Repartido",
-        "Dias_Pago_Tras_Recepcion_vs_Vencimiento",
-        "Fecha_Vencimiento_Factura",
-        "Estado_Reparto",
-        "Nombre_Cliente",
-        "Fecha_Emision_Factura",
-        "Dias_Reales_Reparto_LSF"
-      ];
-
-      const dateCols = new Set([
-        "Fecha_Reparto_Inicio_Informado",
-        "Fecha_Termino_Sector_Repartido",
-        "Fecha_Vencimiento_Factura",
-        "Fecha_Emision_Factura"
-      ]);
-
-      const newRows = jsonRows.map(obj =>
-        expectedCols.map(col => {
-          let v = obj[col] !== undefined ? obj[col] : "";
-          if (col === "Cliente" && v !== "") {
-            v = String(v).trim().padStart(7, "0");
-          } else if (col === "Sector" && v !== "") {
-            v = String(v).trim();
-          } else if (dateCols.has(col)) {
-            v = normalizarFechaExcel(v);
-          }
-          return v;
-        })
-      );
-
-      ACTIVE_DB = { cols: expectedCols, rows: newRows };
-      rebuildIndex();
-      info.textContent = `Fuente activa: ${file.name} (${newRows.length.toLocaleString("es-PE")} registros)`;
-      buscar();
+      cargarDesdeTextoCSV(evt.target.result, file.name);
     } catch (err) {
-      info.textContent = "Error al leer el Excel: " + err.message;
+      info.textContent = "Error al leer el archivo CSV: " + err.message;
     }
   };
-  reader.readAsArrayBuffer(file);
+  reader.readAsText(file, "UTF-8");
 });
 
 function actualizarBotonesExportacion(habilitar) {
   document.getElementById("btnExportCSV").disabled = !habilitar;
-  document.getElementById("btnExportXLSX").disabled = !habilitar;
 }
 
 function buscar() {
   const qCodigo = document.getElementById("txtCliente").value.trim();
-  const qNombre = document.getElementById("txtNombre").value.trim().toLowerCase();
+  const qNombre = normalizarNombre(document.getElementById("txtNombre").value);
   const mes = document.getElementById("selMes").value;
   const sector = document.getElementById("selSector").value;
   const tbody = document.getElementById("tbodyResultados");
@@ -137,10 +210,10 @@ function buscar() {
   const matches = [];
   for (let i = 0; i < ACTIVE_DB.rows.length; i++) {
     const r = ACTIVE_DB.rows[i];
-    const cli = String(r[idx["Cliente"]] || "");
-    const nom = String(r[idx["Nombre_Cliente"]] || "").toLowerCase();
-    const mVal = String(r[idx["Mes"]] || "");
-    const sVal = String(r[idx["Sector"]] || "");
+    const cli = String(getVal(r, "cliente") || "");
+    const nom = normalizarNombre(getVal(r, "nombre"));
+    const mVal = normalizarNombre(getVal(r, "mes")).toUpperCase();
+    const sVal = String(getVal(r, "sector") || "");
 
     const matchCli = !qCodigo || cli === qCodigo || cli.startsWith(qCodigo) || cli.includes(qCodigo);
     const matchNom = !qNombre || nom.includes(qNombre);
@@ -167,22 +240,22 @@ function buscar() {
 
   actualizarBotonesExportacion(true);
 
-  const uniqueNames = new Set(matches.map(r => r[idx["Nombre_Cliente"]]));
-  const uniqueSectors = new Set(matches.map(r => r[idx["Sector"]]));
-  const uniqueCodes = new Set(matches.map(r => r[idx["Cliente"]]));
+  const uniqueNames = new Set(matches.map(r => getVal(r, "nombre")).filter(Boolean));
+  const uniqueSectors = new Set(matches.map(r => getVal(r, "sector")).filter(Boolean));
+  const uniqueCodes = new Set(matches.map(r => getVal(r, "cliente")).filter(Boolean));
 
   const first = matches[0];
   document.getElementById("fNombre").textContent =
     uniqueNames.size === 1
-      ? first[idx["Nombre_Cliente"]] || "-"
+      ? getVal(first, "nombre") || "-"
       : `${uniqueNames.size} clientes distintos`;
   document.getElementById("fSector").textContent =
     uniqueSectors.size === 1
-      ? first[idx["Sector"]] || "-"
+      ? getVal(first, "sector") || "-"
       : Array.from(uniqueSectors).join(", ");
   document.getElementById("fCodigo").textContent =
     uniqueCodes.size === 1
-      ? first[idx["Cliente"]] || "-"
+      ? getVal(first, "cliente") || "-"
       : `${uniqueCodes.size} suministros`;
   document.getElementById("fCount").textContent = matches.length.toLocaleString("es-PE");
 
@@ -194,24 +267,25 @@ function buscar() {
       : `Mostrando ${matches.length.toLocaleString("es-PE")} registros.`;
 
   tbody.innerHTML = visibles
-    .map(
-      r => `
+    .map(r => {
+      const lsf = getVal(r, "diasLsf");
+      return `
       <tr>
-        <td class="center"><b>${r[idx["Sector"]]}</b></td>
-        <td class="center">${r[idx["Periodo"]]}</td>
-        <td class="center">${r[idx["Mes"]]}</td>
-        <td class="center"><b>${r[idx["Cliente"]]}</b></td>
-        <td>${r[idx["Nombre_Cliente"]]}</td>
-        <td class="center">${r[idx["Estado_Reparto"]]}</td>
-        <td class="center">${fmtDate(r[idx["Fecha_Emision_Factura"]])}</td>
-        <td class="center">${fmtDate(r[idx["Fecha_Reparto_Inicio_Informado"]])}</td>
-        <td class="center">${fmtDate(r[idx["Fecha_Termino_Sector_Repartido"]])}</td>
-        <td class="center">${fmtDate(r[idx["Fecha_Vencimiento_Factura"]])}</td>
-        <td class="center">${fmtDias(r[idx["Dias_Pago_Tras_Recepcion_vs_Vencimiento"]])}</td>
-        <td class="center">${r[idx["Dias_Reales_Reparto_LSF"]] !== "" ? r[idx["Dias_Reales_Reparto_LSF"]] + " d" : "-"}</td>
+        <td class="center"><b>${getVal(r, "sector")}</b></td>
+        <td class="center">${getVal(r, "periodo")}</td>
+        <td class="center">${getVal(r, "mes")}</td>
+        <td class="center"><b>${getVal(r, "cliente")}</b></td>
+        <td>${getVal(r, "nombre")}</td>
+        <td class="center">${getVal(r, "estado")}</td>
+        <td class="center">${fmtDate(getVal(r, "emision"))}</td>
+        <td class="center">${fmtDate(getVal(r, "inicio"))}</td>
+        <td class="center">${fmtDate(getVal(r, "termino"))}</td>
+        <td class="center">${fmtDate(getVal(r, "vencimiento"))}</td>
+        <td class="center">${fmtDias(getVal(r, "diasPago"))}</td>
+        <td class="center">${lsf !== "" ? lsf + " d" : "-"}</td>
       </tr>
-    `
-    )
+    `;
+    })
     .join("");
 }
 
@@ -242,19 +316,6 @@ function exportarCSV() {
   URL.revokeObjectURL(url);
 }
 
-function exportarXLSX() {
-  if (!resultadosFiltrados.length) return;
-  if (typeof XLSX === "undefined") {
-    alert("La librería SheetJS no está cargada (requiere conexión a internet para descargar .xlsx; usa Exportar CSV sin conexión).");
-    return;
-  }
-  const aoa = [ACTIVE_DB.cols, ...resultadosFiltrados];
-  const ws = XLSX.utils.aoa_to_sheet(aoa);
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, "Resultados_Filtrados");
-  XLSX.writeFile(wb, `${obtenerNombreArchivoBase()}.xlsx`);
-}
-
 document.getElementById("txtCliente").addEventListener("input", buscar);
 document.getElementById("txtNombre").addEventListener("input", buscar);
 document.getElementById("selMes").addEventListener("change", buscar);
@@ -270,4 +331,5 @@ document.getElementById("btnLimpiar").addEventListener("click", () => {
 });
 
 document.getElementById("btnExportCSV").addEventListener("click", exportarCSV);
-document.getElementById("btnExportXLSX").addEventListener("click", exportarXLSX);
+
+cargarCSVServidor();
