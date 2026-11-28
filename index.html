@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Consulta por Cliente y Sector — Ene a Nov 2026</title>
+  <link rel="stylesheet" href="estilos.css" />
+  <script defer src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <div>
+        <h1>Consulta de Clientes y Sectores — Ene a Nov 2026</h1>
+        <p id="dbSourceInfo">Base integrada desde Consolidado_Sectores_Clientes_Ene_Nov_2026.xlsx · 12,487 suministros · 19 sectores · 137,357 registros</p>
+      </div>
+      <div class="excel-upload-box">
+        <label for="fileExcel">Cargar / Actualizar Excel (.xlsx):</label>
+        <input type="file" id="fileExcel" accept=".xlsx,.xls" />
+      </div>
+    </div>
+
+    <div class="search-bar">
+      <input type="text" id="txtCliente" inputmode="numeric" maxlength="7" placeholder="Buscar por Código / Suministro (ej. 0512303)..." autofocus />
+      <input type="text" id="txtNombre" placeholder="Buscar por Nombre / Razón Social (ej. INTERBANK, DELOSI)..." />
+      <select id="selSector">
+        <option value="TODOS">Todos los sectores</option>
+        <option value="26">Sector 26</option>
+        <option value="28">Sector 28</option>
+        <option value="30">Sector 30</option>
+        <option value="32">Sector 32</option>
+        <option value="33">Sector 33</option>
+        <option value="34">Sector 34</option>
+        <option value="35">Sector 35</option>
+        <option value="36">Sector 36</option>
+        <option value="37">Sector 37</option>
+        <option value="44">Sector 44</option>
+        <option value="46">Sector 46</option>
+        <option value="48">Sector 48</option>
+        <option value="50">Sector 50</option>
+        <option value="52">Sector 52</option>
+        <option value="54">Sector 54</option>
+        <option value="56">Sector 56</option>
+        <option value="58">Sector 58</option>
+        <option value="92">Sector 92</option>
+        <option value="94">Sector 94</option>
+      </select>
+      <select id="selMes">
+        <option value="TODOS">Todos los meses (Ene-Nov)</option>
+        <option value="ENERO">ENERO</option>
+        <option value="FEBRERO">FEBRERO</option>
+        <option value="MARZO">MARZO</option>
+        <option value="ABRIL">ABRIL</option>
+        <option value="MAYO">MAYO</option>
+        <option value="JUNIO">JUNIO</option>
+        <option value="JULIO">JULIO</option>
+        <option value="AGOSTO">AGOSTO</option>
+        <option value="SETIEMBRE">SETIEMBRE</option>
+        <option value="OCTUBRE">OCTUBRE</option>
+        <option value="NOVIEMBRE">NOVIEMBRE</option>
+      </select>
+      <button type="button" class="btn btn-clear" id="btnLimpiar">Limpiar</button>
+      <button type="button" class="btn btn-export-csv" id="btnExportCSV" disabled>Exportar CSV</button>
+      <button type="button" class="btn btn-export-xlsx" id="btnExportXLSX" disabled>Exportar Excel (.xlsx)</button>
+    </div>
+
+    <div class="ficha-grid">
+      <div class="ficha-card highlight">
+        <div class="ficha-label">Cliente / Razón Social</div>
+        <div class="ficha-value" id="fNombre">Escriba código o nombre de cliente</div>
+      </div>
+      <div class="ficha-card">
+        <div class="ficha-label">Sector Perteneciente</div>
+        <div class="ficha-value" id="fSector">-</div>
+      </div>
+      <div class="ficha-card">
+        <div class="ficha-label">Suministro (7 Dígitos)</div>
+        <div class="ficha-value" id="fCodigo">-</div>
+      </div>
+      <div class="ficha-card">
+        <div class="ficha-label">Registros Encontrados</div>
+        <div class="ficha-value" id="fCount">0</div>
+      </div>
+    </div>
+
+    <div class="status-bar">
+      <span id="tableLimitNote"></span>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Sector</th>
+            <th>Periodo</th>
+            <th>Mes</th>
+            <th>Cliente</th>
+            <th>Nombre del Cliente</th>
+            <th>Estado Reparto</th>
+            <th>Emisión Factura</th>
+            <th>Inicio Reparto</th>
+            <th>Término Reparto</th>
+            <th>Vencimiento</th>
+            <th>Días Pago vs Venc.</th>
+            <th>Días LSF</th>
+          </tr>
+        </thead>
+        <tbody id="tbodyResultados">
+          <tr><td colspan="12" class="empty-msg">Ingrese un código de cliente, nombre/razón social, sector o mes para consultar y exportar resultados.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <script src="datos_consolidado.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
